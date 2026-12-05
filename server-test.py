@@ -1,12 +1,11 @@
 import socket
 import threading
 
-SERVER_IP = "localhost" 
+SERVER_IP = "0.0.0.0"
 # Localhost = 10.220.33.29
 SERVER_PORT = 5000
 
 clients = {}
-clients.setdefault("")
 clients_lock = threading.Lock()
 
 def RPSLogic(P1, P2):
@@ -22,19 +21,19 @@ def broadcast(message, sender_socket=None, blocked = None):
     """Sends a message to all connected clients (optionally skipping the sender)."""
     with clients_lock:
         # Iterate over a shallow copy so we can safely remove disconnected clients
-        for client in clients.copy:
-            if client != blocked:
+        for client in clients.copy():
+            if client != sender_socket:
                 try:
                     client.sendall(message)
                 except OSError:
                     # Clean up broken connections
                     client.close()
-                    clients.remove(client)
+                    clients.pop(client, None)
 
 def handle_client(conn, addr):
     print(f"[NEW CONNECTION] {addr} connected.")
     with clients_lock:
-        clients[conn]
+        clients[conn] = ""
     try:
         while True:
             data = conn.recv(1024)
@@ -42,28 +41,32 @@ def handle_client(conn, addr):
                 break
             clientMessage = data.decode("utf-8")
             if clientMessage[:1] == "$":
-                clients[conn] = str(clientMessage[1:])
-                for client, v in clients:
-                    if (v != "") and (client != conn):
-                        returnMessage = RPSLogic(list(clients.keys())[0], list(clients.keys())[1])
-                        finishingMessage = f"Player 1 chose: {list(clients.keys())[0]}\nPlayer 2 chose: {list(clients.keys())[1]}\n{returnMessage}\n\nWould you like to play again?: "
-                        client.sendall(finishingMessage.encode("utf-8"))
+                with clients_lock:
+                    clients[conn] = str(clientMessage[1:])
+                    players = list(clients.keys())
+                    choices = list(clients.values())
+                    if len(players) == 2 and "" not in choices:
+                        returnMessage = RPSLogic(choices[0], choices[1])
+                        finishingMessage = f"Player 1 chose: {choices[0]}\nPlayer 2 chose: {choices[1]}\n{returnMessage}\n\nWould you like to play again? (Y/N): "
+                        for player in players:
+                            player.sendall(finishingMessage.encode("utf-8"))
+                            clients[player] = ""
 
             elif clientMessage[:1] == "%":
                 if clientMessage[1:] == "N":
-                    conn.close()
-                    if conn in clients:
-                        clients.pop[conn]
                     break
 
-            # Forward the received message to everyone else
-            broadcast(data, sender_socket=conn)
     except ConnectionResetError:
         pass
     finally:
         with clients_lock:
             if conn in clients:
-                clients.pop[conn]
+                clients.pop(conn)
+            for other in clients:
+                try:
+                    other.sendall("#Your opponent has disconnected.".encode("utf-8"))
+                except OSError:
+                    pass
         conn.close()
         print(f"[DISCONNECTED] {addr} disconnected.")
 

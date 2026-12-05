@@ -1,6 +1,7 @@
 # MESSAGE FRONTERS MEANING
 #   % - sending a repeat variable packet
 #   $ - sending a choice variable packet
+#   # - server message: opponent left the game
 
 import socket
 import time
@@ -22,36 +23,43 @@ def choose():
     elif choiceInt == "3":
         return "$scissors"
     else:
-        return random.choice(choices)
+        return "$" + random.choice(choices)
 
 def main():
     global repeat
+    serverAddress = "10.220.41.13"
+    # "10.220.41.13" #lucas laptop
+    serverPort = 5000
+
+    clientSocket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        clientSocket.connect((serverAddress, serverPort))
+    except ConnectionRefusedError:
+        print("Could not connect to the server.")
+        return
+    print(f"Connected to {serverAddress}:{serverPort}\n")
+
     while repeat == True:
-        serverAddress = "10.220.33.29" #lucas laptop
-        serverPort = 5000
-
-        clientSocket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        clientSocket.settimeout(1.0)
-
-        print(f"Pinging {serverAddress}:{serverPort}:\n")
-
         choice = choose()
 
         try:
-            # debug
-            clientSocket.sendto(choice.encode("utf-8"), (serverAddress, serverPort))
-            response, serverAddress = clientSocket.recvfrom(1024)
-            clientSocket.connect((serverAddress, serverPort))
             clientSocket.sendall(choice.encode("utf-8"))
             response = clientSocket.recv(1024)
+            message = response.decode('utf-8')
 
-            print(f"SERVER: {response.decode("utf-8")}")
+            if message == "":
+                print("Lost connection to the server.")
+                break
+            if message[:1] == "#":
+                print(message[1:])
+                break
+
+            print(f"SERVER: {message}")
             repeatPrompt = str(input(""))
-            if repeatPrompt == ("Y" or "y"):
-                clientSocket.sendto("%Y".encode("utf-8"), (serverAddress, serverPort))
+            if repeatPrompt.upper() == "Y":
                 pass
             else:
-                clientSocket.sendto("%N".encode("utf-8"), (serverAddress, serverPort))
+                clientSocket.sendall("%N".encode("utf-8"))
                 repeat = False
 
         except socket.timeout:
